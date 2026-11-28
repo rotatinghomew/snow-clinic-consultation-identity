@@ -26,3 +26,45 @@ python3 transcript.py --port 8091
 ```sh
 python3 -m unittest -v
 ```
+
+## 本地协作服务
+
+`collab.py` 只依赖标准库，在只读取件端之上实现登记补验、授权判定、成套交付、
+收件流水与三类角色视图。全部资料仍是类别标签加虚构短文本。
+
+```sh
+python3 collab.py            # 演练叙事：按时间线演示各规则如何生效
+python3 collab.py --port 8092
+```
+
+只读 HTTP 入口（均返回 JSON）：
+
+- `GET /cases` 与 `GET /cases/<case_id>`：合成病例与按人合并后的来源段。
+- `GET /retrieves/<retrieve_id>`：对一次会诊调取给出每条记录的判定与交付确认。
+- `GET /persons/<person>`：患者本人视图（使用范围、撤回结果、实际收件）。
+- `GET /reviews/<retrieve_id>`：隐私负责人复核（当时证据、是否需纠正及理由）。
+- `GET /liaisons/<liaison_id>`：随队联络人只能看到送达状态，归属字段脱敏。
+- `GET /staff?doctor=<id>&case=<id>&at=<秒>`：当班医护视图（份额、收件、缺的资格）。
+
+判定状态是稳定声明的最少类别：`allowed`、`pending:supplementary-license`、
+`blocked:scope-unclear`、`blocked:relink`、`denied:no-basis`、
+`denied:qualification`、`denied:off-duty`、`denied:consent`、
+`denied:emergency-ended`。时段均为含起点、不含终点。
+
+### 规则落点
+
+- 登记入口接受临时就诊号，身份事后补验；只有 `identity-link` 核身岗能确认编号同一，
+  合并后每段诊疗保留站点、临时号、负责组与来源（`register_encounter`、
+  `confirm_identity`、`folder`）。临时编号本身不产生授权。
+- 普通会诊同时要求本单位认证且未过期的派驻资格、当班接任（含交班链）与患者同意；
+  紧急登记须由独立资格证明与同组现场接案证据共同确认，类别最少、理由和期限可事后审阅。
+- 成套记录按组判定：只获准其一时整套进入 `pending:supplementary-license`，
+  不会交付会被误读为完整结果的片段；交付端按 `delivery_ref` 分别确认，
+  `unknown` 表示仍在路上，重复来件去重并保留实际收到时刻。
+- 记录手工关联到新病例后，若原紧急授权对应另一别名或另一负责组，原临时访问转为
+  `blocked:relink`；已合法交付部分在隐私复核中保留当时身份证明、授权依据与收件事实。
+- 范围未查清的病例下一次交付为 `blocked:scope-unclear`，已确知的当前患者可独立获准处置。
+- 撤回不改写已结束的会诊与收件，也不恢复已到期的紧急依据；交班后旧当班人的新请求被拒。
+- 联络人只有联系送达查询权，患者归属脱敏，借撤回或重新挂号探查归属会被拒绝。
+
+规则测试在 `tests/test_collab.py`，与原资料端测试一起由 `python3 -m unittest -v` 运行。
